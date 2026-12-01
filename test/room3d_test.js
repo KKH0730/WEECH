@@ -105,9 +105,16 @@ ok('가운데 통로로 입구에서 1열까지 걸어 내려간다',
   tooBig.length ? tooBig.map((j) => 'z=' + j.z.toFixed(2) + ' 에서 ' + (j.d * 100).toFixed(0) + 'cm') .join(', ')
     : jumps.length + '칸 모두 ' + (R.STEP * 100) + 'cm 이하');
 
-ok('입구는 맨 윗단 위에 있다',
-  Math.abs(R.groundAt(R.spawn.x, R.spawn.z) - R.CINEMA.topY) < 0.001,
-  R.groundAt(R.spawn.x, R.spawn.z).toFixed(2) + 'm');
+/* 입장 지점(오른쪽 벽 맨 앞의 문 앞)은 두 모드 모두 평평한 맨바닥이다 —
+ * 여기가 단이나 가구 위면 모드를 바꿀 때 사람이 공중에 뜨거나 파묻힌다 */
+R.setMode('cinema');
+const spawnCine = R.groundAt(R.spawn.x, R.spawn.z);
+R.setMode('karaoke');
+const spawnKara = R.groundAt(R.spawn.x, R.spawn.z);
+R.setMode('cinema');
+ok('입장 지점은 두 모드 모두 맨바닥이다',
+  spawnCine === 0 && spawnKara === 0,
+  '영화관 ' + spawnCine.toFixed(2) + 'm · 노래방 ' + spawnKara.toFixed(2) + 'm');
 
 // 옆으로 돌아 올라가지 못해야 한다 (단이 걸을 수 있는 폭을 다 덮는지).
 // 줄 자리를 박아 두면 배치를 옮길 때마다 엉뚱하게 깨진다 — 끌어다 쓴다.
@@ -288,20 +295,34 @@ function canWalk(mode, x0, z0, x1, z1) {
   }
   return false;
 }
-ok('영화관 — 입구에서 통로를 따라 1열 앞까지',
-  canWalk('cinema', 0, R.spawn.z, 0, R.CINEMA.z0 - 1.6));
+ok('영화관 — 맨 윗단에서 통로를 따라 1열 앞까지',
+  canWalk('cinema', 0, R.BOUND.z1 - 1.0, 0, R.CINEMA.z0 - 1.6));
 // 내려오는 길만 보면 반쪽이다. 올라가는 길에서 계단이 벽이 되는 일이 있다
-ok('영화관 — 1열 앞에서 통로를 따라 입구까지 되올라온다',
-  canWalk('cinema', 0, R.CINEMA.z0 - 1.6, 0, R.spawn.z));
-ok('노래방 — 입구에서 테이블 옆까지',
-  canWalk('karaoke', 0, R.spawn.z, K.cx + K.table.r + 1.2, K.cz));
+ok('영화관 — 1열 앞에서 통로를 따라 맨 윗단까지 되올라온다',
+  canWalk('cinema', 0, R.CINEMA.z0 - 1.6, 0, R.BOUND.z1 - 1.0));
+// 문 앞(입장 지점)에서도 통로 어귀까지 막힘없이 간다
+ok('영화관 — 문 앞에서 1열 앞까지',
+  canWalk('cinema', R.spawn.x, R.spawn.z, 0, R.CINEMA.z0 - 1.6));
+/* 문(북동쪽) 앞에서 소파 동쪽 바깥을 돌아 남쪽 틈으로 들어간다 —
+ * 곧장 가면 소파 등받이에 막히는 게 맞다 */
+ok('노래방 — 문 앞에서 소파를 돌아 테이블 옆까지',
+  canWalkPath('karaoke', [[R.spawn.x, R.spawn.z],
+    [K.armX + K.deep / 2 + 2.0, K.cz - K.armZ - K.deep / 2 - 4.0],
+    [K.armX + K.deep / 2 + 2.0, K.cz + K.armZ + K.deep / 2 + 3.0],
+    [0, K.cz + K.armZ + K.deep / 2 + 3.0],
+    [K.cx, K.cz + K.table.r + 0.8],
+    [K.cx + K.table.r + 1.2, K.cz]]));
 // 노래방에서는 소파 한 벌이 가운데를 막고 있다 — 탐색이 아니라 '길이
 // 있느냐' 를 보는 것이므로, 사람이 실제로 도는 바깥 길로 잰다.
-ok('노래방 — 소파를 돌아 단상 위까지 올라간다',
-  canWalkPath('karaoke', [[0, R.spawn.z], [-(K.armX + K.deep / 2 + 2.0), R.spawn.z],
+//  소파 남쪽의 빈 바닥 — 입장 지점이 북쪽으로 가서, 도는 검사는 여기서 출발한다
+const southZ = K.cz + K.armZ + K.deep / 2 + 3.0;
+ok('노래방 — 남쪽에서 소파를 돌아 단상 위까지 올라간다',
+  canWalkPath('karaoke', [[0, southZ], [-(K.armX + K.deep / 2 + 2.0), southZ],
                           [-(K.armX + K.deep / 2 + 2.0), -4.0], [0, -8.0], [0, R.STAGE.z]]));
-ok('영화관 — 단상 위까지 올라간다',
-  canWalk('cinema', 0, R.spawn.z, 0, R.STAGE.z));
+/* 단상 몸체(폭 15m)가 문과 계단 사이를 막으므로 앞을 돌아 가운데
+ * 계단으로 — 곧장 가면 단상 옆벽에 걸리는 게 맞다 */
+ok('영화관 — 문 앞에서 단상 위까지 올라간다',
+  canWalkPath('cinema', [[R.spawn.x, R.spawn.z], [0, -9.0], [0, R.STAGE.z]]));
 /* 직선으로만 밀고 가면 모서리에서 멈춘다 — 사람이 실제로 걷는 길(모서리를
  * 돌아가는 꺾인 길)로 잰다. 길목이 좁으면 여기서 걸린다. */
 function canWalkPath(mode, pts) {
@@ -313,12 +334,12 @@ function canWalkPath(mode, pts) {
 // 소파 바깥 — 소파가 차지한 폭에서 2m 더 바깥으로 돈다
 const outX = K.armX + K.deep / 2 + 2.0;
 const frontZ = K.cz - K.armZ - K.deep / 2 - 4.0;      // 소파 앞 빈 바닥
-ok('노래방 — 소파 왼쪽 바깥을 돌아 스크린 앞까지',
-  canWalkPath('karaoke', [[0, R.spawn.z], [-outX, R.spawn.z], [-outX, frontZ], [0, frontZ]]));
+ok('노래방 — 소파 왼쪽 바깥을 돌아 남쪽까지',
+  canWalkPath('karaoke', [[0, frontZ], [-outX, frontZ], [-outX, southZ], [0, southZ]]));
 ok('노래방 — 소파 오른쪽 바깥으로도 돌아간다',
-  canWalkPath('karaoke', [[0, R.spawn.z], [outX, R.spawn.z], [outX, frontZ], [0, frontZ]]));
+  canWalkPath('karaoke', [[0, frontZ], [outX, frontZ], [outX, southZ], [0, southZ]]));
 ok('노래방 — 소파 사이 틈으로 테이블까지 들어간다',
-  canWalk('karaoke', 0, R.spawn.z, K.cx, K.cz + K.table.r + 0.8));
+  canWalk('karaoke', 0, southZ, K.cx, K.cz + K.table.r + 0.8));
 
 console.log('\n  ' + (fail ? fail + '건 실패 / ' : '') + pass + '건 통과');
 process.exit(fail ? 1 : 0);

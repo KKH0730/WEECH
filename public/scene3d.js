@@ -133,6 +133,46 @@ export function buildScene() {
     collidables.push(m);
   });
 
+  /* ---- 입장 문 (동쪽 벽 맨 앞 — 단상 옆) ----
+   *  사람이 들어오는 자리라는 걸 한눈에 알리는 두 짝짜리 극장 문.
+   *  벽보다 6cm 안쪽에 세워 z-파이팅을 피한다. */
+  {
+    const DR = R.DOOR;
+    const g = new THREE.Group();
+    /* 어둑한 조명에서도 '문' 으로 읽히게 제 색을 조금 스스로 낸다 —
+     * 방 빛만 받으면 벽의 검은 구멍으로 보인다 */
+    const glow = (c, k) => new THREE.MeshToonMaterial({
+      color: c, gradientMap: RAMP_SOFT, emissive: c, emissiveIntensity: k
+    });
+    const frameM = glow(0x4a382a, 0.25);
+    const leafM = glow(0x7a5a40, 0.3);
+    const trimM = glow(0xa8825c, 0.3);
+    //  문틀 — 양 옆기둥과 상인방
+    g.add(box(0.16, DR.h, 0.14, frameM, -DR.w / 2 - 0.08, DR.h / 2, 0));
+    g.add(box(0.16, DR.h, 0.14, frameM, DR.w / 2 + 0.08, DR.h / 2, 0));
+    g.add(box(DR.w + 0.32, 0.18, 0.14, frameM, 0, DR.h + 0.09, 0));
+    //  문짝 두 장 — 가운데서 갈라진다
+    for (let sgn = -1; sgn <= 1; sgn += 2) {
+      g.add(box(DR.w / 2 - 0.03, DR.h, 0.08, leafM, sgn * DR.w / 4, DR.h / 2, 0));
+      //  장식 패널 — 위아래 두 칸
+      g.add(box(DR.w / 2 - 0.3, DR.h * 0.38, 0.03, trimM, sgn * DR.w / 4, DR.h * 0.66, 0.045));
+      g.add(box(DR.w / 2 - 0.3, DR.h * 0.3, 0.03, trimM, sgn * DR.w / 4, DR.h * 0.22, 0.045));
+      //  손잡이 — 가운데 틈 양쪽, 입구 단 위에서 잡기 좋은 높이
+      const knob = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 10), mat(0xd9b36a, 0.5));
+      knob.position.set(sgn * 0.14, 2.6, 0.09);
+      g.add(knob);
+    }
+    //  문 위 초록 등 — 비상구 등처럼 '드나드는 곳' 표시
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.26, 0.1),
+      new THREE.MeshToonMaterial({ color: 0x3fae6a, gradientMap: RAMP_SOFT,
+        emissive: 0x2f9e5a, emissiveIntensity: 0.8 }));
+    lamp.position.set(0, DR.h + 0.42, 0);
+    g.add(lamp);
+    g.position.set(R.W / 2 - 0.07, 0, DR.z);
+    g.rotation.y = -Math.PI / 2;                 // 방 안쪽(-x)을 본다
+    scene.add(g);
+  }
+
   const ceil = new THREE.Mesh(new THREE.PlaneGeometry(R.W, R.D), mat(C.ceiling, 0.95));
   ceil.rotation.x = Math.PI / 2;
   ceil.position.y = R.H;

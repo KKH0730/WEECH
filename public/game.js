@@ -86,7 +86,8 @@ function clearSeat() {
 }
 
 const me = {
-  id: 0, name: '', x: R.spawn.x, z: R.spawn.z, dir: Math.PI, st: 0,
+  //  화면 아래(카메라) 쪽을 보고 선다 — 들어오자마자 제 얼굴이 보인다
+  id: 0, name: '', x: R.spawn.x, z: R.spawn.z, dir: 0, st: 0,
   y: 0, vy: 0, grounded: true
 };
 const others = new Map();
@@ -127,6 +128,7 @@ const cam = {
   dist: 12.5,
   fov: FOV_BASE        // 1인칭에서 휠로 당긴 화각
 };
+let camCut = Infinity;        // 벽에 잘린 뒤의 붐 길이 — 너무 짧으면 내 몸을 숨긴다
 const camPos = new THREE.Vector3(0, 6, 10);
 const camAim = new THREE.Vector3(0, 1, 0);
 
@@ -3234,7 +3236,7 @@ $('touchArrow').addEventListener('click', (e) => { e.preventDefault(); shootForw
 /* ------------------------------------------------------------------ */
 /* 갱신                                                                 */
 /* ------------------------------------------------------------------ */
-const SPEED = 3.2;                 // 방이 넓어져 걸음을 조금 빠르게
+const SPEED = 3.8;                 // 방이 넓어져 걸음을 조금 빠르게 (3.2 는 굼떴다)
 const GRAVITY = 16;                // m/s²
 const JUMP_V = 4.6;                // 솟구치는 속도 → 최고 0.66m, 체공 0.58초
 const TURN_RATE = 1.7;             // 방향키 좌우 회전 (rad/s)
@@ -3294,9 +3296,11 @@ function update(dt, now) {
   const seated = mySeat >= 0;
   const moving = !seated && !!(vx || vz);
   if (moving) {
+    //  Shift — 달리기. 채팅 입력 중의 Shift 는 글자 조합이므로 안 친다
+    const spd = SPEED * (keys['shift'] && !typing ? 1.7 : 1);
     const l = Math.hypot(vx, vz) || 1;
-    const nx = me.x + (vx / l) * SPEED * dt;
-    const nz = me.z + (vz / l) * SPEED * dt;
+    const nx = me.x + (vx / l) * spd * dt;
+    const nz = me.z + (vz / l) * spd * dt;
     const p = R.collide(nx, nz, 0.26, me.y);
     if (Math.abs(p.x - me.x) < 0.0005 && Math.abs(p.z - me.z) < 0.0005) moveTarget = null;
     me.x = p.x; me.z = p.z;
@@ -3353,6 +3357,7 @@ function update(dt, now) {
   }
 
   /* 카메라 */
+  camCut = Infinity;
   const aim = new THREE.Vector3();
   const pos = new THREE.Vector3();
   if (cam.mode === 'cinema') {
@@ -3386,6 +3391,26 @@ function update(dt, now) {
     );
     const upAngle = Math.min(1.4, Math.max(0, cam.pitch - HORIZON));   // 수평 너머 올려다보는 각
     aim.set(me.x, base + Math.tan(upAngle) * cam.dist, me.z);
+
+    /* 붐을 벽·천장에서 자른다 — 등 뒤가 벽이면 카메라가 그만큼
+     * 다가온다(화면이 당겨진다). 자리는 매 프레임 cam.dist 에서 다시
+     * 재므로, 벽에서 떨어지면 저절로 원래 거리로 돌아온다. 이게 없으면
+     * 시점이 벽 밖으로 나가 방이 뒷면째 뚫려 보인다. */
+    {
+      const M = 0.35;                                  // 벽에서 띄우는 여유
+      const ax = me.x, ay = base, az = me.z;           // 붐의 뿌리 — 늘 방 안이다
+      const dx = pos.x - ax, dy = pos.y - ay, dz = pos.z - az;
+      const lim = (d, lo, hi, a) =>
+        d > 1e-9 ? (hi - a) / d : (d < -1e-9 ? (lo - a) / d : Infinity);
+      const t = Math.min(1,
+        lim(dx, R.WALL.x0 + M, R.WALL.x1 - M, ax),
+        lim(dy, 0.25, R.H - M, ay),
+        lim(dz, R.WALL.z0 + M, R.WALL.z1 - M, az));
+      if (t < 1) pos.set(ax + dx * t, ay + dy * t, az + dz * t);
+      /* 벽에 딱 붙어 붐이 1.2m 밑으로 잘리면 카메라가 머리통 속으로
+       * 들어간다 — 그동안은 1인칭처럼 내 몸을 안 그린다 */
+      camCut = cam.dist * Math.max(0, t);
+    }
   }
   const k = 1 - Math.pow(0.0015, dt);
   // 드래그 중에는 즉시 따라가 관성(가속도) 없이 1:1 로 돌게 한다
@@ -3400,7 +3425,7 @@ function update(dt, now) {
    * 그 차이만큼 고개가 '늘' 꺾여 있었다 — 등 뒤(180°)에서만 0° 였다.
    * 아바타는 언제나 제 몸이 보는 쪽, 곧 걸어가는 쪽을 본다. */
 
-  if (myAvatar) myAvatar.update(me, dt, now / 1000, cam.mode !== 'lounge');
+  if (myAvatar) myAvatar.update(me, dt, now / 1000, cam.mode !== 'lounge' || camCut < 1.2);
   for (const g of others.values()) {
     g.fy = R.groundAt(g.x, g.z);
     g.av.update(g, dt, now / 1000, false);

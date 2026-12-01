@@ -1152,8 +1152,10 @@ function admit(entry, room, name) {
     id: nextUserId++, name: name, conn: entry.conn, room: room,
     token: crypto.randomBytes(12).toString('hex'), gone: 0, graceTimer: null, seat: -1,
     char: null, lastChar: 0,
-    x: 600 + (Math.random() - 0.5) * 240, y: 760 + (Math.random() - 0.5) * 80,
-    dir: -Math.PI / 2, st: 0, h: 0, joinedAt: Date.now(),
+    /* 오른쪽 벽 맨 앞의 문(roomdef DOOR, z -9.3m) 앞. 모두 한 점이면
+     * 겹쳐 떨어지므로 앞뒤로만 조금 흩는다. 방 안쪽(-x)을 보고 선다. */
+    x: 945 + (Math.random() - 0.5) * 100, y: -930 + (Math.random() - 0.5) * 120,
+    dir: 0, st: 0, h: 0, joinedAt: Date.now(),
     mic: false,                      // 본인이 마이크를 켰나
     lastChat: 0, lastArrow: 0, lastRename: 0, lastMic: 0
   };
